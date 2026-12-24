@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+
+<html lang="de">
+
+<head>
+
+  <meta charset="UTF-8" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <meta name="theme-color" content="#0f172a" />
+
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+
+  <title>zpool Monitor</title>
+
+<link rel="manifest" href="manifest.json" />
+
+<link rel="apple-touch-icon" href="icon.png" />
+
+  <script src="https://jsdelivr.net"></script>
+
+  <style>
+
+    :root {
+
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8;
+
+      --green: #22c55e; --yellow: #eab308; --red: #ef4444;
+
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+
+    body { background: var(--bg); color: var(--text); padding: 16px; padding-bottom: 60px; }
+
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+
+    h1 { font-size: 1.25rem; display: flex; align-items: center; gap: 8px; }
+
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+
+    button { background: var(--accent); color: #0f172a; border: none; border-radius: 8px; padding: 8px 14px; font-weight: bold; cursor: pointer; }
+
+    button.sec { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+
+    button.del { background: rgba(239,68,68,0.2); color: var(--red); padding: 4px 8px; font-size: 0.75rem; }
+
+    .box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+
+    .row { display: flex; gap: 8px; margin-bottom: 8px; }
+
+    input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 8px; }
+
+    .tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 14px; }
+
+    .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 8px 14px; border-radius: 20px; cursor: pointer; white-space: nowrap; }
+
+    .tab.active { background: var(--accent); color: #0f172a; font-weight: bold; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+
+    .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+
+    .val { font-size: 1.1rem; font-weight: bold; margin-top: 4px; word-break: break-all; }
+
+    .worker { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 8px; display: flex; justify-content: space-between; }
+
+    .msg { text-align: center; color: var(--muted); padding: 20px; }
+
+  </style>
+
+</head>
+
+<body>
+
+  <header>
+
+    <h1><span class="dot"></span> zpool Monitor</h1>
+
+    <button class="sec" onclick="loadData()">↻ Update</button>
+
+  </header>
+
+  <div class="box">
+
+    <div class="row">
+
+      <input type="text" id="lblIn" placeholder="Name (z.B. BTC)" style="max-width: 120px;" />
+
+      <input type="text" id="adrIn" placeholder="Wallet-Adresse..." />
+
+    </div>
+
+    <button style="width:100%;" onclick="addW()">+ Wallet hinzufügen</button>
+
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div id="dash"></div>
+
+  <script>
+
+    let wallets = JSON.parse(localStorage.getItem('zp_w') || '[]');
+
+    let hist = JSON.parse(localStorage.getItem('zp_h') || '{}');
+
+    let active = 0;
+
+    let cHash = null;
+
+    let cBal = null;
+
+    function save() {
+
+      localStorage.setItem('zp_w', JSON.stringify(wallets));
+
+      localStorage.setItem('zp_h', JSON.stringify(hist));
+
+    }
+
+    function addW() {
+
+      const a = document.getElementById('adrIn').value.trim();
+
+      const l = document.getElementById('lblIn').value.trim() || a.slice(0, 6);
+
+      if (!a) return alert('Bitte Adresse eingeben');
+
+      wallets.push({ l, a });
+
+      active = wallets.length - 1;
+
+      document.getElementById('adrIn').value = '';
+
+      document.getElementById('lblIn').value = '';
+
+      save(); renderTabs(); loadData();
+
+    }
+
+    function delW(i) {
+
+      if (!confirm('Löschen?')) return;
+
+      delete hist[wallets[i].a];
+
+      wallets.splice(i, 1);
+
+      active = 0;
+
+      save(); renderTabs(); loadData();
+
+    }
+
+    function renderTabs() {
+
+      const t = document.getElementById('tabs');
+
+      t.innerHTML = '';
+
+      wallets.forEach((w, i) => {
+
+        const d = document.createElement('div');
+
+        d.className = 'tab' + (i === active ? ' active' : '');
+
+        d.textContent = w.l;
+
+        d.onclick = () => { active = i; renderTabs(); loadData(); };
+
+        t.appendChild(d);
+
+      });
+
+    }
+
+    function fmt(h) {
+
+      if (!h || h <= 0) return '0 H/s';
+
+      const u = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s'];
+
+      let i = 0;
+
+      while (h >= 1000 && i < u.length - 1) { h /= 1000; i++; }
+
+      return h.toFixed(2) + ' ' + u[i];
+
+    }
+
+    async function loadData() {
+
+      const d = document.getElementById('dash');
+
+      if (!wallets.length) {
+
+        d.innerHTML = '<div class="msg">Bitte oben eine Wallet-Adresse hinzufügen.</div>';
+
+        return;
+
+      }
+
+      const cur = wallets[active];
+
+      d.innerHTML = '<div class="msg">Lade zpool Daten...</div>';
+
+      try {
+
+        const url = 'https://zpool.ca' + encodeURIComponent(cur.a);
+
+        let data;
+
+        try {
+
+          const r = await fetch(url);
+
+          data = await r.json();
+
+        } catch (e) {
+
+          const p = await fetch('https://allorigins.win' + encodeURIComponent(url));
+
+          const j = await p.json();
+
+          data = JSON.parse(j.contents);
+
+        }
+
+        const c = data.currency || 'COIN';
+
+        const unsold = parseFloat(data.unsold || 0);
+
+        const bal = parseFloat(data.balance || 0);
+
+        const unpaid = parseFloat(data.unpaid || 0);
+
+        const paid = parseFloat(data.paid24h || 0);
+
+        const miners = data.miners || [];
+
+        let tot = 0;
+
+        miners.forEach(m => tot += parseFloat(m.accepted || 0));
+
+        if (!hist[cur.a]) hist[cur.a] = [];
+
+        const now = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+        hist[cur.a].push({ t: now, h: tot });
+
+        if (hist[cur.a].length > 20) hist[cur.a].shift();
+
+        save();
+
+        let wList = miners.map(m =>
+
+          '<div class="worker"><div><b>' + (m.ID || 'Worker') + '</b> (' + (m.algo || '') + ')</div>' +
+
+          '<div style="color:var(--green);font-weight:bold;">' + fmt(m.accepted) + '</div></div>'
+
+        ).join('');
+
+        if (!wList) wList = '<div class="msg">Kein Worker aktiv</div>';
+
+        d.innerHTML =
+
+          '<div style="display:flex;justify-content:space-between;margin-bottom:10px;">' +
+
+            '<span>Coin: <b>' + c + '</b></span>' +
+
+            '<button class="del" onclick="delW(' + active + ')">Wallet löschen</button>' +
+
+          '</div>' +
+
+          '<div class="grid">' +
+
+            '<div class="box"><div class="lbl">Unbezahlt</div><div class="val">' + unpaid.toFixed(6) + ' ' + c + '</div></div>' +
+
+            '<div class="box"><div class="lbl">Hashrate</div><div class="val">' + fmt(tot) + '</div></div>' +
+
+            '<div class="box"><div class="lbl">Bestätigt</div><div class="val">' + bal.toFixed(6) + ' ' + c + '</div></div>' +
+
+            '<div class="box"><div class="lbl">Ausgezahlt 24h</div><div class="val">' + paid.toFixed(6) + ' ' + c + '</div></div>' +
+
+          '</div>' +
+
+          '<div class="box"><div class="lbl" style="margin-bottom:8px;">Hashrate-Verlauf</div><canvas id="c1"></canvas></div>' +
+
+          '<div class="box"><div class="lbl" style="margin-bottom:8px;">Guthaben-Verteilung</div><canvas id="c2"></canvas></div>' +
+
+          '<div class="box"><div class="lbl">Aktive Worker (' + miners.length + ')</div>' + wList + '</div>';
+
+        drawCharts(cur.a, unsold, bal, paid);
+
+      } catch (err) {
+
+        d.innerHTML = '<div class="msg" style="color:var(--red);">Fehler: ' + err.message + '</div>';
+
+      }
+
+    }
+
+    function drawCharts(addr, u, b, p) {
+
+      const h = hist[addr] || [];
+
+      if (cHash) cHash.destroy();
+
+      cHash = new Chart(document.getElementById('c1'), {
+
+        type: 'line',
+
+        data: {
+
+          labels: h.map(x => x.t),
+
+          datasets: [{ label: 'H/s', data: h.map(x => x.h), borderColor: '#38bdf8', fill: true, tension: 0.3 }]
+
+        },
+
+        options: { plugins: { legend: { display: false } } }
+
+      });
+
+      if (cBal) cBal.destroy();
+
+      cBal = new Chart(document.getElementById('c2'), {
+
+        type: 'doughnut',
+
+        data: {
+
+          labels: ['Unbestätigt', 'Bestätigt', 'Ausgezahlt 24h'],
+
+          datasets: [{ data: [u, b, p], backgroundColor: ['#eab308', '#38bdf8', '#22c55e'], borderWidth: 0 }]
+
+        }
+
+      });
+
+    }
+
+    renderTabs();
+
+    loadData();
+
+    setInterval(loadData, 60000);
+
+if ('serviceWorker' in navigator) {
+
+  navigator.serviceWorker.register('sw.js');
+
+}
+
+  </script>
+
+</body>
+
+</html>
