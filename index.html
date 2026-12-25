@@ -210,55 +210,25 @@
 
     }
 
-            async function fetchZpoolData(address) {
+                async function fetchZpoolData(address) {
 
-      const targetUrl = 'https://' + 'zpool.ca/api/walletEx?address=' + encodeURIComponent(address);
+      const myWorkerUrl = 'https://zpool-proxy.a-k-542.workers.dev';
 
-      // Versuch 1: Direkter Abruf (funktioniert, falls Zpool CORS erlaubt)
+      const fullUrl = myWorkerUrl + '?address=' + encodeURIComponent(address);
 
-      try {
+      const res = await fetch(fullUrl);
 
-        const res0 = await fetch(targetUrl);
+      const txt = await res.text();
 
-        if (res0.ok) {
+      if (!txt || !txt.trim().startsWith('{')) {
 
-          const txt0 = await res0.text();
+        throw new Error('Antwort von Zpool war kein JSON: ' + txt.slice(0, 60));
 
-          if (txt0.trim().startsWith('{')) return JSON.parse(txt0);
+      }
 
-        }
+      return JSON.parse(txt);
 
-      } catch (e) {}
-
-      // Versuch 2: CodeTabs Proxy (korrekte URL ohne doppeltes https)
-
-      try {
-
-        const res1 = await fetch('https://' + 'https://codetabs.com' + encodeURIComponent(targetUrl));
-
-        if (res1.ok) {
-
-          const txt1 = await res1.text();
-
-          if (txt1.trim().startsWith('{')) return JSON.parse(txt1);
-
-        }
-
-      } catch (e) {}
-
-      // Versuch 3: AllOrigins Raw-Endpoint als Fallback
-
-      try {
-
-        const res2 = await fetch('https://' + 'api.allorigins.win/raw?url=' + encodeURIComponent(targetUrl));
-
-        if (res2.ok) {
-
-          const txt2 = await res2.text();
-
-          if (txt2.trim().startsWith('{')) return JSON.parse(txt2);
-
-        }
+    }
 
       } catch (e) {}
 
