@@ -210,41 +210,59 @@
 
     }
 
-        async function fetchZpoolData(address) {
+            async function fetchZpoolData(address) {
 
       const targetUrl = 'https://' + 'zpool.ca/api/walletEx?address=' + encodeURIComponent(address);
 
-      // Versuch 1: allorigins.win (ohne API-Key)
+      // Versuch 1: Direkter Abruf (funktioniert, falls Zpool CORS erlaubt)
 
       try {
 
-        const res1 = await fetch('https://' + 'api.allorigins.win/get?url=' + encodeURIComponent(targetUrl));
+        const res0 = await fetch(targetUrl);
 
-        const wrapper = await res1.json();
+        if (res0.ok) {
 
-        if (wrapper && wrapper.contents && wrapper.contents.trim().startsWith('{')) {
+          const txt0 = await res0.text();
 
-          const parsed = JSON.parse(wrapper.contents);
-
-          if (!parsed.error) return parsed;
+          if (txt0.trim().startsWith('{')) return JSON.parse(txt0);
 
         }
 
       } catch (e) {}
 
-      // Versuch 2: codetabs.com als Fallback (ohne API-Key)
+      // Versuch 2: CodeTabs Proxy (korrekte URL ohne doppeltes https)
 
-      const res2 = await fetch('https://' + 'https://codetabs.com' + encodeURIComponent(targetUrl));
+      try {
 
-      const txt = await res2.text();
+        const res1 = await fetch('https://' + 'https://codetabs.com' + encodeURIComponent(targetUrl));
 
-      if (!txt || txt.startsWith('Offline') || !txt.trim().startsWith('{')) {
+        if (res1.ok) {
 
-        throw new Error('Zpool API antwortet aktuell nicht oder ist im Wartungsmodus.');
+          const txt1 = await res1.text();
 
-      }
+          if (txt1.trim().startsWith('{')) return JSON.parse(txt1);
 
-      return JSON.parse(txt);
+        }
+
+      } catch (e) {}
+
+      // Versuch 3: AllOrigins Raw-Endpoint als Fallback
+
+      try {
+
+        const res2 = await fetch('https://' + 'api.allorigins.win/raw?url=' + encodeURIComponent(targetUrl));
+
+        if (res2.ok) {
+
+          const txt2 = await res2.text();
+
+          if (txt2.trim().startsWith('{')) return JSON.parse(txt2);
+
+        }
+
+      } catch (e) {}
+
+      throw new Error('Verbindung zu Zpool blockiert (CORS/Cloudflare) oder API nicht erreichbar.');
 
     }
 
