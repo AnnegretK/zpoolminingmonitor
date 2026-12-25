@@ -210,7 +210,7 @@
 
       try {
 
-        const url = 'https://zpool.ca' + encodeURIComponent(cur.a);
+                        const url = 'https://' + 'zpool.ca/api/walletEx?address=' + encodeURIComponent(cur.a);
 
         let data;
 
@@ -222,7 +222,9 @@
 
         } catch (e) {
 
-          const p = await fetch('https://allorigins.win' + encodeURIComponent(url));
+          const proxy = 'https://' + 'api.allorigins.win/get?url=' + encodeURIComponent(url);
+
+          const p = await fetch(proxy);
 
           const j = await p.json();
 
