@@ -14,9 +14,9 @@
 
   <title>zpool Monitor</title>
 
-<link rel="manifest" href="manifest.json" />
+  <link rel="manifest" href="manifest.json" />
 
-<link rel="apple-touch-icon" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
 
   <script src="https://jsdelivr.net"></script>
 
@@ -46,19 +46,21 @@
 
     button.sec { background: var(--card); color: var(--text); border: 1px solid var(--border); }
 
-    button.del { background: rgba(239,68,68,0.2); color: var(--red); padding: 4px 8px; font-size: 0.75rem; }
+    button.del { background: rgba(239,68,68,0.2); color: var(--red); padding: 6px 10px; font-size: 0.75rem; }
 
     .box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
 
     .row { display: flex; gap: 8px; margin-bottom: 8px; }
 
-    input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 8px; }
+    input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 8px; min-width: 0; }
 
-    .tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 14px; }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 14px; padding-bottom: 4px; }
 
     .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 8px 14px; border-radius: 20px; cursor: pointer; white-space: nowrap; }
 
     .tab.active { background: var(--accent); color: #0f172a; font-weight: bold; }
+
+    .wallet-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; background: var(--card); padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); }
 
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 
@@ -68,7 +70,7 @@
 
     .worker { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 8px; display: flex; justify-content: space-between; }
 
-    .msg { text-align: center; color: var(--muted); padding: 20px; }
+    .msg { text-align: center; color: var(--muted); padding: 20px; background: var(--card); border-radius: 12px; border: 1px solid var(--border); }
 
   </style>
 
@@ -88,7 +90,7 @@
 
     <div class="row">
 
-      <input type="text" id="lblIn" placeholder="Name (z.B. BTC)" style="max-width: 120px;" />
+      <input type="text" id="lblIn" placeholder="Name (z.B. BTC)" style="max-width: 130px;" />
 
       <input type="text" id="adrIn" placeholder="Wallet-Adresse..." />
 
@@ -99,6 +101,8 @@
   </div>
 
   <div class="tabs" id="tabs"></div>
+
+  <div id="walletHeader"></div>
 
   <div id="dash"></div>
 
@@ -126,9 +130,23 @@
 
       const a = document.getElementById('adrIn').value.trim();
 
-      const l = document.getElementById('lblIn').value.trim() || a.slice(0, 6);
+      const l = document.getElementById('lblIn').value.trim() || a.slice(-6);
 
       if (!a) return alert('Bitte Adresse eingeben');
+
+      const existingIdx = wallets.findIndex(w => w.a === a);
+
+      if (existingIdx !== -1) {
+
+        active = existingIdx;
+
+        renderTabs();
+
+        loadData();
+
+        return alert('Diese Wallet ist bereits in der Liste.');
+
+      }
 
       wallets.push({ l, a });
 
@@ -144,13 +162,13 @@
 
     function delW(i) {
 
-      if (!confirm('Löschen?')) return;
+      if (!confirm('Wallet "' + wallets[i].l + '" wirklich löschen?')) return;
 
       delete hist[wallets[i].a];
 
       wallets.splice(i, 1);
 
-      active = 0;
+      active = Math.max(0, active - 1);
 
       save(); renderTabs(); loadData();
 
@@ -192,11 +210,47 @@
 
     }
 
+    async function fetchZpoolData(address) {
+
+      const targetUrl = 'https://zpool.ca' + encodeURIComponent(address);
+
+      try {
+
+        const res = await fetch('https://corsproxy.io?' + encodeURIComponent(targetUrl));
+
+        const txt = await res.text();
+
+        if (txt && !txt.startsWith('Offline') && txt.trim().startsWith('{')) {
+
+          return JSON.parse(txt);
+
+        }
+
+      } catch (e) {}
+
+      const res2 = await fetch('https://allorigins.win' + encodeURIComponent(targetUrl));
+
+      const wrapper = await res2.json();
+
+      if (!wrapper.contents || wrapper.contents.startsWith('Offline')) {
+
+        throw new Error('Zpool API antwortet aktuell nicht oder ist im Wartungsmodus.');
+
+      }
+
+      return JSON.parse(wrapper.contents);
+
+    }
+
     async function loadData() {
 
       const d = document.getElementById('dash');
 
+      const wh = document.getElementById('walletHeader');
+
       if (!wallets.length) {
+
+        wh.innerHTML = '';
 
         d.innerHTML = '<div class="msg">Bitte oben eine Wallet-Adresse hinzufügen.</div>';
 
@@ -204,35 +258,41 @@
 
       }
 
+      if (active >= wallets.length) active = 0;
+
       const cur = wallets[active];
+
+      wh.innerHTML = `
+
+        <div class="wallet-bar">
+
+          <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:65%;">
+
+            <div style="font-weight:bold;">${cur.l}</div>
+
+            <div style="font-size:0.75rem; color:var(--muted);">${cur.a}</div>
+
+          </div>
+
+          <button class="del" onclick="delW(${active})">🗑 Löschen</button>
+
+        </div>
+
+      `;
 
       d.innerHTML = '<div class="msg">Lade zpool Daten...</div>';
 
       try {
 
-                        const url = 'https://' + 'zpool.ca/api/walletEx?address=' + encodeURIComponent(cur.a);
+        const data = await fetchZpoolData(cur.a);
 
-        let data;
+        if (data.error) {
 
-        try {
-
-          const r = await fetch(url);
-
-          data = await r.json();
-
-        } catch (e) {
-
-          const proxy = 'https://' + 'api.allorigins.win/get?url=' + encodeURIComponent(url);
-
-          const p = await fetch(proxy);
-
-          const j = await p.json();
-
-          data = JSON.parse(j.contents);
+          throw new Error(data.error);
 
         }
 
-        const c = data.currency || 'COIN';
+        const c = data.currency || cur.l || 'COIN';
 
         const unsold = parseFloat(data.unsold || 0);
 
@@ -266,17 +326,9 @@
 
         ).join('');
 
-        if (!wList) wList = '<div class="msg">Kein Worker aktiv</div>';
+        if (!wList) wList = '<div style="color:var(--muted); margin-top:8px; font-size:0.9rem;">Kein Worker aktiv</div>';
 
         d.innerHTML =
-
-          '<div style="display:flex;justify-content:space-between;margin-bottom:10px;">' +
-
-            '<span>Coin: <b>' + c + '</b></span>' +
-
-            '<button class="del" onclick="delW(' + active + ')">Wallet löschen</button>' +
-
-          '</div>' +
 
           '<div class="grid">' +
 
@@ -307,6 +359,8 @@
     }
 
     function drawCharts(addr, u, b, p) {
+
+      if (typeof Chart === 'undefined') return;
 
       const h = hist[addr] || [];
 
@@ -352,11 +406,11 @@
 
     setInterval(loadData, 60000);
 
-if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator) {
 
-  navigator.serviceWorker.register('sw.js');
+      navigator.serviceWorker.register('sw.js');
 
-}
+    }
 
   </script>
 
