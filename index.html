@@ -210,35 +210,41 @@
 
     }
 
-    async function fetchZpoolData(address) {
+        async function fetchZpoolData(address) {
 
-      const targetUrl = 'https://zpool.ca' + encodeURIComponent(address);
+      const targetUrl = 'https://' + 'zpool.ca/api/walletEx?address=' + encodeURIComponent(address);
+
+      // Versuch 1: allorigins.win (ohne API-Key)
 
       try {
 
-        const res = await fetch('https://corsproxy.io?' + encodeURIComponent(targetUrl));
+        const res1 = await fetch('https://' + 'api.allorigins.win/get?url=' + encodeURIComponent(targetUrl));
 
-        const txt = await res.text();
+        const wrapper = await res1.json();
 
-        if (txt && !txt.startsWith('Offline') && txt.trim().startsWith('{')) {
+        if (wrapper && wrapper.contents && wrapper.contents.trim().startsWith('{')) {
 
-          return JSON.parse(txt);
+          const parsed = JSON.parse(wrapper.contents);
+
+          if (!parsed.error) return parsed;
 
         }
 
       } catch (e) {}
 
-      const res2 = await fetch('https://allorigins.win' + encodeURIComponent(targetUrl));
+      // Versuch 2: codetabs.com als Fallback (ohne API-Key)
 
-      const wrapper = await res2.json();
+      const res2 = await fetch('https://' + 'https://codetabs.com' + encodeURIComponent(targetUrl));
 
-      if (!wrapper.contents || wrapper.contents.startsWith('Offline')) {
+      const txt = await res2.text();
+
+      if (!txt || txt.startsWith('Offline') || !txt.trim().startsWith('{')) {
 
         throw new Error('Zpool API antwortet aktuell nicht oder ist im Wartungsmodus.');
 
       }
 
-      return JSON.parse(wrapper.contents);
+      return JSON.parse(txt);
 
     }
 
