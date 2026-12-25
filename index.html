@@ -18,7 +18,7 @@
 
   <link rel="apple-touch-icon" href="icon.png" />
 
-  <script src="https://jsdelivr.net"></script>
+  <script src="https:// + cdn.jsdelivr.net/npm/chart.js"></script>
 
   <style>
 
@@ -210,9 +210,9 @@
 
     }
 
-                async function fetchZpoolData(address) {
+    async function fetchZpoolData(address) {
 
-      const myWorkerUrl = 'https://zpool-proxy.a-k-542.workers.dev';
+      const myWorkerUrl = 'https://' + 'zpool-proxy.a-k-542.workers.dev';
 
       const fullUrl = myWorkerUrl + '?address=' + encodeURIComponent(address);
 
@@ -227,12 +227,6 @@
       }
 
       return JSON.parse(txt);
-
-    }
-
-      } catch (e) {}
-
-      throw new Error('Verbindung zu Zpool blockiert (CORS/Cloudflare) oder API nicht erreichbar.');
 
     }
 
